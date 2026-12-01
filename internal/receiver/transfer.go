@@ -47,13 +47,17 @@ type Transfer struct {
 	Progress progress.Printer
 
 	// state
-	Conn         *rsyncwire.Conn
-	Seed         int32
-	IOErrors     int32
-	Users        map[int32]mapping
-	Groups       map[int32]mapping
-	defaultPerms fs.FileMode
-	retouchDirs  []retouchDir
+	Conn             *rsyncwire.Conn
+	Seed             int32
+	IOErrors         int32
+	Users            map[int32]mapping
+	Groups           map[int32]mapping
+	defaultPerms     fs.FileMode
+	retouchDirs      []retouchDir
+	FilesCreated     int64
+	FilesDeleted     int64
+	FilesModified    int64
+	MetadataModified int64
 }
 
 type retouchDir struct {

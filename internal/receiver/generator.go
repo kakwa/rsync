@@ -56,8 +56,12 @@ func (rt *Transfer) touchUpDirs() error {
 		if rt.Opts.DebugGTE(rsyncopts.DEBUG_TIME, 2) {
 			rt.Logger.Printf("touchUpDirs: %s (%v)", d.f.Name, d.perm)
 		}
-		if err := rt.setPerms(d.f, d.perm); err != nil {
+		changed, err := rt.setPerms(d.f, d.perm)
+		if err != nil {
 			return err
+		}
+		if changed {
+			rt.MetadataModified++
 		}
 	}
 	return nil
@@ -93,39 +97,45 @@ func modTimeEqual(a, b time.Time) bool {
 }
 
 // rsync/rsync.c:set_perms
-func (rt *Transfer) setPerms(f *File, perm fs.FileMode) error {
+func (rt *Transfer) setPerms(f *File, perm fs.FileMode) (bool, error) {
 	if rt.Opts.DryRun {
-		return nil
+		return false, nil
 	}
 
 	st, err := rt.DestRoot.Lstat(f.Name)
 	if err != nil {
-		return err
+		return false, err
 	}
 
+	changed := false
 	isLink := f.Mode&rsync.S_IFMT == rsync.S_IFLNK
 	if rt.Opts.PreserveTimes &&
 		!isLink &&
 		!modTimeEqual(st.ModTime(), f.ModTime) {
 		if err := rt.DestRoot.Chtimes(f.Name, f.ModTime, f.ModTime); err != nil {
-			return err
+			return false, err
 		}
+		changed = true
 	}
 
-	_, err = rt.setUid(f, st)
+	uidChanged, err := rt.setUid(f, st)
 	if err != nil {
-		return err
+		return false, err
+	}
+	if uidChanged {
+		changed = true
 	}
 
 	if !isLink {
 		if st.Mode().Perm() != perm { // only call Chmod if the permissions actually differ
 			if err := rt.DestRoot.Chmod(f.Name, perm); err != nil {
-				return err
+				return false, err
 			}
+			changed = true
 		}
 	}
 
-	return nil
+	return changed, nil
 }
 
 // rsync/generator.c:recv_generator
@@ -184,7 +194,7 @@ func (rt *Transfer) recvGenerator(idx int, f *File) error {
 			})
 			perm |= syscall.S_IWUSR
 		}
-		if err := rt.setPerms(f, perm); err != nil {
+		if _, err := rt.setPerms(f, perm); err != nil {
 			return err
 		}
 		return nil
@@ -205,8 +215,12 @@ func (rt *Transfer) recvGenerator(idx int, f *File) error {
 					rt.Logger.Printf("existing target: %q", target)
 				}
 				if target == f.LinkTarget {
-					if err := rt.setPerms(f, perm); err != nil {
+					changed, err := rt.setPerms(f, perm)
+					if err != nil {
 						return err
+					}
+					if changed {
+						rt.MetadataModified++
 					}
 					return nil // skip
 				}
@@ -220,7 +234,8 @@ func (rt *Transfer) recvGenerator(idx int, f *File) error {
 		if err := symlink(rt.DestRoot, f.LinkTarget, f.Name); err != nil {
 			return err
 		}
-		if err := rt.setPerms(f, perm); err != nil {
+		rt.FilesCreated++
+		if _, err := rt.setPerms(f, perm); err != nil {
 			return err
 		}
 		return nil
@@ -230,8 +245,12 @@ func (rt *Transfer) recvGenerator(idx int, f *File) error {
 		mode == rsync.S_IFBLK ||
 		mode == rsync.S_IFSOCK ||
 		mode == rsync.S_IFIFO) {
-		if err := rt.createDevice(f, st, perm); err != nil {
+		created, err := rt.createDevice(f, st, perm)
+		if err != nil {
 			return err
+		}
+		if created {
+			rt.FilesCreated++
 		}
 		return nil
 	}
@@ -300,8 +319,12 @@ func (rt *Transfer) recvGenerator(idx int, f *File) error {
 		if rt.Opts.InfoGTE(rsyncopts.INFO_SKIP, 1) {
 			rt.Logger.Printf("skipping %s", local)
 		}
-		if err := rt.setPerms(f, perm); err != nil {
+		changed, err := rt.setPerms(f, perm)
+		if err != nil {
 			return err
+		}
+		if changed {
+			rt.MetadataModified++
 		}
 		return nil
 	}

@@ -32,7 +32,7 @@ var inGroup = func() map[uint32]bool {
 	return m
 }()
 
-func (rt *Transfer) setUid(f *File, st fs.FileInfo) (fs.FileInfo, error) {
+func (rt *Transfer) setUid(f *File, st fs.FileInfo) (bool, error) {
 	stt := st.Sys().(*syscall.Stat_t)
 
 	changeUid := rt.Opts.PreserveUid &&
@@ -44,7 +44,7 @@ func (rt *Transfer) setUid(f *File, st fs.FileInfo) (fs.FileInfo, error) {
 		stt.Gid != uint32(f.Gid)
 
 	if !changeUid && !changeGid {
-		return st, nil
+		return false, nil
 	}
 
 	uid := stt.Uid
@@ -56,7 +56,7 @@ func (rt *Transfer) setUid(f *File, st fs.FileInfo) (fs.FileInfo, error) {
 		gid = uint32(f.Gid)
 	}
 	if err := rt.DestRoot.Lchown(f.Name, int(uid), int(gid)); err != nil {
-		return nil, err
+		return false, err
 	}
-	return rt.DestRoot.Lstat(f.Name)
+	return true, nil
 }

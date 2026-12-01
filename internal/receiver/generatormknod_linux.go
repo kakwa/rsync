@@ -12,37 +12,43 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func (rt *Transfer) createDevice(f *File, st fs.FileInfo, perm fs.FileMode) error {
+func (rt *Transfer) createDevice(f *File, st fs.FileInfo, perm fs.FileMode) (bool, error) {
 	base := filepath.Base(f.Name)
 	parentDir, err := rt.DestRoot.OpenFile(filepath.Dir(f.Name), 0, 0)
 	if err != nil {
-		return fmt.Errorf("Open(parent(%s)): %v", f.Name, err)
+		return false, fmt.Errorf("Open(parent(%s)): %v", f.Name, err)
 	}
 	defer parentDir.Close()
 	mode := f.Mode & rsync.S_IFMT
 	switch mode {
 	case rsync.S_IFCHR:
 		if st != nil && st.Mode().Type()&os.ModeCharDevice != 0 {
-			return nil // file of correct type exists
+			return false, nil // file of correct type exists
 		}
-		return unix.Mknodat(int(parentDir.Fd()), base, uint32(perm)|syscall.S_IFCHR, int(f.Rdev))
+		if err := unix.Mknodat(int(parentDir.Fd()), base, uint32(perm)|syscall.S_IFCHR, int(f.Rdev)); err != nil {
+			return false, err
+		}
+		return true, nil
 
 	case rsync.S_IFBLK:
 		if st != nil && (st.Mode().Type()&os.ModeDevice != 0 ||
 			st.Mode().Type()&os.ModeCharDevice != 0) {
-			return nil // file of correct type exists
+			return false, nil // file of correct type exists
 		}
 
-		return unix.Mknodat(int(parentDir.Fd()), base, uint32(perm)|syscall.S_IFBLK, int(f.Rdev))
+		if err := unix.Mknodat(int(parentDir.Fd()), base, uint32(perm)|syscall.S_IFBLK, int(f.Rdev)); err != nil {
+			return false, err
+		}
+		return true, nil
 
 	case rsync.S_IFSOCK:
 		if st != nil && st.Mode().Type()&os.ModeSocket != 0 {
-			return nil // file of correct type exists
+			return false, nil // file of correct type exists
 		}
 
 		fd, err := unix.Socket(unix.AF_UNIX, unix.SOCK_DGRAM, 0)
 		if err != nil {
-			return err
+			return false, err
 		}
 
 		// The parent dir is safely resolved through *os.Root,
@@ -51,20 +57,23 @@ func (rt *Transfer) createDevice(f *File, st fs.FileInfo, perm fs.FileMode) erro
 		// and a basename (not a path!).
 		local := filepath.Join("/proc/self/fd", strconv.Itoa(int(parentDir.Fd())), base)
 		if err := unix.Bind(fd, &unix.SockaddrUnix{Name: local}); err != nil {
-			return err
+			return false, err
 		}
 
 		if err := unix.Close(fd); err != nil {
-			return err
+			return false, err
 		}
-		return nil
+		return true, nil
 
 	case rsync.S_IFIFO:
 		if st != nil && st.Mode().Type()&os.ModeNamedPipe != 0 {
-			return nil // file of correct type exists
+			return false, nil // file of correct type exists
 		}
 
-		return unix.Mkfifoat(int(parentDir.Fd()), base, uint32(perm))
+		if err := unix.Mkfifoat(int(parentDir.Fd()), base, uint32(perm)); err != nil {
+			return false, err
+		}
+		return true, nil
 	}
-	return nil
+	return false, nil
 }

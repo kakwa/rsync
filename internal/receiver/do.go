@@ -53,6 +53,8 @@ func (rt *Transfer) deleteFiles(fileList []*File) error {
 			if err := rt.DestRoot.RemoveAll(path); err != nil {
 				rt.Logger.Printf("  deleting %s failed: %v", path, err)
 				// keep going
+			} else {
+				rt.FilesDeleted++
 			}
 			if info.IsDir() {
 				return fs.SkipDir // skip the just-deleted directory
@@ -144,8 +146,12 @@ func (rt *Transfer) report(c *rsyncwire.Conn) (*rsyncstats.TransferStats, error)
 	}
 
 	return &rsyncstats.TransferStats{
-		Read:    read,
-		Written: written,
-		Size:    size,
+		Read:             read,
+		Written:          written,
+		Size:             size,
+		FilesCreated:     rt.FilesCreated,
+		FilesDeleted:     rt.FilesDeleted,
+		FilesModified:    rt.FilesModified,
+		MetadataModified: rt.MetadataModified,
 	}, nil
 }

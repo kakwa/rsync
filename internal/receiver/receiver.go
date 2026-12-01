@@ -72,6 +72,7 @@ func (rt *Transfer) recvFile1(f *File) error {
 		st = nil
 	}
 	perm := rt.destPerm(f, st)
+	existed := st != nil
 
 	if rt.Opts.KeepPartial {
 		// Use the partial file, if any, to construct the destination,
@@ -92,6 +93,11 @@ func (rt *Transfer) recvFile1(f *File) error {
 			if err := rt.DestRoot.Remove(partialName); err != nil {
 				return err
 			}
+			if existed {
+				rt.FilesModified++
+			} else {
+				rt.FilesCreated++
+			}
 			return nil
 		}
 		// fallthrough to local file
@@ -104,6 +110,11 @@ func (rt *Transfer) recvFile1(f *File) error {
 	defer localFile.Close()
 	if err := rt.receiveData(f, localFile, perm); err != nil {
 		return err
+	}
+	if existed {
+		rt.FilesModified++
+	} else {
+		rt.FilesCreated++
 	}
 	return nil
 }
@@ -223,7 +234,7 @@ func (rt *Transfer) receiveData(f *File, localFile *os.File, perm fs.FileMode) e
 		return err
 	}
 
-	if err := rt.setPerms(f, perm); err != nil {
+	if _, err := rt.setPerms(f, perm); err != nil {
 		return err
 	}
 
