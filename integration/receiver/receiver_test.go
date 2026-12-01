@@ -118,6 +118,9 @@ func TestReceiver(t *testing.T) {
 	})
 	args := []string{"-aH"}
 	firstStats := srv.RunClient(t, args, "./", []string{dest})
+	if got, want := firstStats.FilesCreated, int64(2); got < want {
+		t.Fatalf("first sync: unexpected FilesCreated: got %d, want >= %d", got, want)
+	}
 
 	{
 		want := []byte("world")
@@ -175,6 +178,9 @@ func TestReceiver(t *testing.T) {
 	}
 
 	incrementalStats := srv.RunClient(t, args, "./", []string{dest})
+	if got := incrementalStats.FilesCreated; got != 0 {
+		t.Fatalf("incremental sync: unexpected FilesCreated: got %d, want 0", got)
+	}
 	if incrementalStats.Written >= firstStats.Written {
 		t.Fatalf("incremental run unexpectedly not more efficient than first run: incremental wrote %d bytes, first wrote %d bytes", incrementalStats.Written, firstStats.Written)
 	}
@@ -325,6 +331,9 @@ func TestReceiverSyncDelete(t *testing.T) {
 	firstStats := srv.RunClient(t, args, "./", []string{dest})
 	t.Logf("firstStats: %+v", firstStats)
 	//     receiver_test.go:211: firstStats: &{Read:91 Written:3146087 Size:3149824}
+	if got, want := firstStats.FilesCreated, int64(1); got < want {
+		t.Fatalf("first sync: unexpected FilesCreated: got %d, want >= %d", got, want)
+	}
 
 	if err := rsynctest.DataFileMatches(destLarge, headPattern, bodyPattern, endPattern); err != nil {
 		t.Fatal(err)
@@ -348,11 +357,21 @@ func TestReceiverSyncDelete(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	srv.RunClient(t, args, "./", []string{dest})
+	secondStats := srv.RunClient(t, args, "./", []string{dest})
+	t.Logf("secondStats: %+v", secondStats)
 	for _, gone := range []string{extra, extraSibling, extraDir, extra2} {
 		if _, err := os.Stat(gone); !os.IsNotExist(err) {
 			t.Errorf("expected %s to be deleted, but it still exists", gone)
 		}
+	}
+	if got, want := secondStats.FilesDeleted, int64(3); got != want {
+		t.Fatalf("second sync: unexpected FilesDeleted: got %d, want %d", got, want)
+	}
+	if got := secondStats.FilesCreated; got != 0 {
+		t.Fatalf("second sync: unexpected FilesCreated: got %d, want 0", got)
+	}
+	if got := secondStats.FilesModified; got != 0 {
+		t.Fatalf("second sync: unexpected FilesModified: got %d, want 0", got)
 	}
 }
 
