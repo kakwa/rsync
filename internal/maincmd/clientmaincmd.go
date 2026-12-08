@@ -344,6 +344,12 @@ func ClientRun(osenv *rsyncos.Env, opts *rsyncopts.Options, conn io.ReadWriteClo
 			}
 		}
 
+		// When the remote receiver is going to delete or prune, it
+		// expects the sender’s filter list before the file list.
+		if err := st.SendFilterList(c); err != nil {
+			return nil, err
+		}
+
 		stats, err := st.Do(crd, cwr, rsync.FileSystemRoot, paths, nil)
 		if err != nil {
 			return nil, err
