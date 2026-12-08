@@ -155,6 +155,11 @@ func (o *Options) ServerOptions() []string {
 	// 	args[ac++] = "--delete-excluded";
 	// else if (delete_mode)
 	// 	args[ac++] = "--delete";
+	// --delete-excluded is not parsed by the client yet, so only the
+	// plain delete mode is forwarded.
+	if o.DeleteMode() {
+		sargv = append(sargv, "--delete")
+	}
 
 	// if (size_only)
 	// 	args[ac++] = "--size-only";
